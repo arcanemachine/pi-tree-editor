@@ -88,6 +88,42 @@ type VirtualNode = {
   [VIRTUAL_ROW]?: VirtualRowMeta;
 };
 
+type SelectorOriginals = {
+  handleInput: (this: SelectorLike, keyData: string) => void;
+  getTreeList: (this: SelectorLike) => TreeListLike;
+  render?: (this: SelectorLike, width: number) => string[];
+};
+
+const ORIGINALS = Symbol.for("arcanemachine.pi-tree-editor.selector-originals");
+
+// /reload re-imports the extension as a fresh module instance, so the installed
+// wrappers must be rebuilt from the native methods instead of skipped on a
+// process-global flag; otherwise they keep the invalidated context.
+function selectorOriginals(
+  prototype: SelectorLike,
+): SelectorOriginals | undefined {
+  const stored = prototype[ORIGINALS] as SelectorOriginals | undefined;
+  if (stored) return stored;
+  const inherited = Object.getPrototypeOf(prototype) as
+    | { render?: (width: number) => string[] }
+    | undefined;
+  const handleInput = prototype.handleInput;
+  const getTreeList = prototype.getTreeList;
+  const render = prototype.render ?? inherited?.render;
+  if (typeof handleInput !== "function" || typeof getTreeList !== "function") {
+    return undefined;
+  }
+  const originals: SelectorOriginals = {
+    handleInput: handleInput as SelectorOriginals["handleInput"],
+    getTreeList: getTreeList as SelectorOriginals["getTreeList"],
+    ...(typeof render === "function"
+      ? { render: render as SelectorOriginals["render"] }
+      : {}),
+  };
+  prototype[ORIGINALS] = originals;
+  return originals;
+}
+
 export function patchTreeSelector(
   module: Record<string, unknown>,
   theme?: unknown,
@@ -96,16 +132,14 @@ export function patchTreeSelector(
     | { prototype?: SelectorLike }
     | undefined;
   const prototype = component?.prototype;
-  if (!prototype || prototype[PATCHED]) return Boolean(prototype?.[PATCHED]);
-  const originalHandleInput = prototype.handleInput;
-  const originalGetTreeList = prototype.getTreeList;
-  if (
-    typeof originalHandleInput !== "function" ||
-    typeof originalGetTreeList !== "function"
-  ) {
+  if (!prototype) return false;
+  const originals = selectorOriginals(prototype);
+  if (!originals) {
     reportHookFailure("Tree selector methods are unavailable");
     return false;
   }
+  const { handleInput: originalHandleInput, getTreeList: originalGetTreeList } =
+    originals;
 
   const getList = function (this: SelectorLike): TreeListLike {
     return originalGetTreeList.call(this) as TreeListLike;
@@ -296,11 +330,7 @@ function patchSelectorRender(
   prototype: SelectorLike,
   theme: DisplayTheme | undefined,
 ): void {
-  if (prototype[SELECTOR_RENDER_PATCHED]) return;
-  const inherited = Object.getPrototypeOf(prototype) as
-    | { render?: (width: number) => string[] }
-    | undefined;
-  const originalRender = prototype.render ?? inherited?.render;
+  const originalRender = selectorOriginals(prototype)?.render;
   if (typeof originalRender !== "function") return;
   prototype.render = function (this: SelectorLike, width: number): string[] {
     if (!getHookStatus().enabled) return originalRender.call(this, width);

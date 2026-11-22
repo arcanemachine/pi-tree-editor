@@ -2,10 +2,28 @@ import { probeInteractiveModule, probeRuntimeMode } from "./compatibility.js";
 import { reportHookFailure, setActiveMode } from "./patch-state.js";
 
 const PATCHED = "__piTreeEditorInteractivePatched";
+const ORIGINALS = Symbol.for(
+  "arcanemachine.pi-tree-editor.interactive-originals",
+);
+
+type ShowTreeSelector = (this: unknown, ...args: unknown[]) => unknown;
+
+// /reload re-imports the extension, so wrappers are rebuilt from the native
+// method rather than left over from the previous module instance.
+function interactiveOriginals(
+  prototype: Record<string | symbol, any>,
+): ShowTreeSelector | undefined {
+  const stored = prototype[ORIGINALS];
+  if (typeof stored === "function") return stored as ShowTreeSelector;
+  const original = prototype.showTreeSelector;
+  if (typeof original !== "function") return undefined;
+  prototype[ORIGINALS] = original;
+  return original as ShowTreeSelector;
+}
 
 export function patchInteractiveMode(module: Record<string, unknown>): boolean {
   const constructor = module.InteractiveMode as
-    | { prototype?: Record<string, any> }
+    | { prototype?: Record<string | symbol, any> }
     | undefined;
   const prototype = constructor?.prototype;
   const reason = probeInteractiveModule(module);
@@ -13,8 +31,7 @@ export function patchInteractiveMode(module: Record<string, unknown>): boolean {
     reportHookFailure(reason ?? "InteractiveMode prototype is unavailable");
     return false;
   }
-  if (prototype[PATCHED]) return true;
-  const original = prototype.showTreeSelector;
+  const original = interactiveOriginals(prototype);
   if (typeof original !== "function") {
     reportHookFailure("InteractiveMode.showTreeSelector is unavailable");
     return false;

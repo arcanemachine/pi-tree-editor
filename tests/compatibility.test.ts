@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   installNativeHooks,
   installNativeHooksForTest,
@@ -306,5 +306,83 @@ describe("native compatibility", () => {
     expect(modules.selectorCalls).toEqual(["native"]);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("native /tree editing unavailable");
+  });
+
+  it("rebuilds native hooks on a second install so reload keeps working", async () => {
+    const modules = fakeModules();
+    const themeModule = {
+      theme: { fg: (_color: string, text: string) => text },
+    };
+    expect(
+      installNativeHooksWithModulesForTest(
+        modules.selectorModule,
+        modules.interactiveModule,
+        themeModule,
+      ),
+    ).toBe(true);
+
+    const prototype = (modules.selectorModule.TreeSelectorComponent as any)
+      .prototype;
+    const firstHandleInput = prototype.handleInput;
+    const firstShowTreeSelector = (
+      modules.interactiveModule.InteractiveMode as any
+    ).prototype.showTreeSelector;
+
+    // /reload re-imports the extension: a fresh module graph with its own state.
+    vi.resetModules();
+    const reloaded = await import("../src/native/internal-imports.js");
+    const reloadedState = await import("../src/native/patch-state.js");
+    expect(
+      reloaded.installNativeHooksWithModulesForTest(
+        modules.selectorModule,
+        modules.interactiveModule,
+        themeModule,
+      ),
+    ).toBe(true);
+
+    expect(prototype.handleInput).not.toBe(firstHandleInput);
+    expect(
+      (modules.interactiveModule.InteractiveMode as any).prototype
+        .showTreeSelector,
+    ).not.toBe(firstShowTreeSelector);
+
+    reloadedState.setExtensionContext({
+      hasUI: true,
+      ui: { notify: () => undefined },
+    } as never);
+    const selector = new (modules.selectorModule
+      .TreeSelectorComponent as any)();
+
+    // One native call per delegated key proves the wrappers are not stacked.
+    selector.handleInput("r");
+    expect(modules.selectorCalls).toEqual(["r"]);
+
+    // The live module instance owns the selector state, not the reloaded-away one.
+    selector.handleInput("\t");
+    expect(reloadedState.selectorState(selector).editMode).toBe(true);
+    expect(selectorState(selector).editMode).toBe(false);
+    expect(modules.selectorCalls).toEqual(["r"]);
+  });
+
+  it("keeps the native interactive hook working after a reinstall", async () => {
+    const modules = fakeModules();
+    expect(
+      installNativeHooksWithModulesForTest(
+        modules.selectorModule,
+        modules.interactiveModule,
+      ),
+    ).toBe(true);
+
+    vi.resetModules();
+    const reloaded = await import("../src/native/internal-imports.js");
+    expect(
+      reloaded.installNativeHooksWithModulesForTest(
+        modules.selectorModule,
+        modules.interactiveModule,
+      ),
+    ).toBe(true);
+
+    new (modules.interactiveModule.InteractiveMode as any)().showTreeSelector();
+    expect(modules.interactiveCalls).toHaveLength(1);
   });
 });
