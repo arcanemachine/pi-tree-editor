@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- Reinstall the native tree hooks after `/reload`, so saving, editing, and notifications keep working instead of silently using the reloaded-away extension context.
+
 ## 0.1.9
 
 - Fail closed to native `/tree` rendering when the active session path references a missing parent.
