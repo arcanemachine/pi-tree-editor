@@ -908,7 +908,7 @@ describe("native tree editor interaction", () => {
     selector.handleInput("\r");
     const editedLines = render(48).join("\n");
     expect(editedLines).toContain("[edit]");
-    expect(editedLines).toContain("!editable entry");
+    expect(editedLines).toContain("editable entry!");
     const editedEntry = manager
       .getEntries()
       .find((entry) => entry.id === leafId) as
@@ -1007,18 +1007,18 @@ describe("native tree editor interaction", () => {
         kind: "edit-text",
         entryId: leafId,
         blockIndex: 0,
-        text: "Afirst block",
+        text: "first blockA",
       },
       {
         kind: "edit-text",
         entryId: leafId,
         blockIndex: 1,
-        text: "Bsecond block",
+        text: "second blockB",
       },
     ]);
     const rendered = selector.render(80).join("\n");
     expect(rendered).toContain("[edit]");
-    expect(rendered).toContain("Afirst blockBsecond block");
+    expect(rendered).toContain("first blockAsecond blockB");
     const entry = manager
       .getEntries()
       .find((candidate) => candidate.id === leafId) as
@@ -1075,7 +1075,7 @@ describe("native tree editor interaction", () => {
     selector.handleInput("X");
     selector.handleInput("\r");
     expect(staged()).toHaveLength(1);
-    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "Xselected" });
+    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "selectedX" });
     expect(markerCount()).toBe(1);
 
     selector.handleInput("d");
@@ -1087,11 +1087,11 @@ describe("native tree editor interaction", () => {
     selector.handleInput("Y");
     selector.handleInput("\r");
     expect(staged()).toHaveLength(1);
-    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "Yselected" });
+    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "selectedY" });
 
     selector.handleInput("e");
     selector.handleInput("\r");
-    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "Yselected" });
+    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "selectedY" });
 
     selector.handleInput("a");
     selector.handleInput("n");
@@ -1107,7 +1107,7 @@ describe("native tree editor interaction", () => {
     selector.handleInput("e");
     selector.handleInput("Z");
     selector.handleInput("\r");
-    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "Zselected" });
+    expect(staged()[0]).toMatchObject({ kind: "edit-text", text: "selectedZ" });
     expect(render()).not.toContain("[insert after]");
 
     selector.handleInput("d");
