@@ -81,7 +81,8 @@ describe("logical units", () => {
         provider: "openai",
         modelId: "test",
       },
-      entry("r1", "model", {
+      { type: "usage", id: "usage", parentId: "model", kind: "subagent" },
+      entry("r1", "usage", {
         role: "toolResult",
         toolCallId: "call-1",
         content: "ok",
@@ -107,6 +108,7 @@ describe("logical units", () => {
       "a",
       "m",
       "model",
+      "usage",
       "r1",
       "marker",
       "r2",

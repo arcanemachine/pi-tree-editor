@@ -250,4 +250,158 @@ describe("current Pi SessionManager integration", () => {
         .messages.some((message) => JSON.stringify(message).includes("done")),
     ).toBe(true);
   });
+
+  describe("with edits of the model context", () => {
+    const usage = {
+      input: 1,
+      output: 1,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 2,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 1 },
+    };
+
+    /** The second question and its answer are replaced with a summary. */
+    function createEditedSession(thinkingSignature?: string) {
+      const manager = SessionManager.inMemory("/tmp/pi-tree-editor-edits-test");
+      const user = (content: string) =>
+        manager.appendMessage({ role: "user", content, timestamp: 1 });
+      const assistant = (text: string) =>
+        manager.appendMessage({
+          role: "assistant",
+          content: [
+            {
+              type: "thinking",
+              thinking: "old reasoning",
+              ...(thinkingSignature && { thinkingSignature }),
+            },
+            { type: "text", text },
+          ],
+          api: "openai",
+          provider: "openai",
+          model: "test",
+          usage,
+          stopReason: "stop",
+          timestamp: 1,
+        });
+      const ids = {
+        firstQuestion: user("first question"),
+        secondQuestion: user("second question"),
+        secondAnswer: assistant("second answer"),
+      };
+      manager.appendUsage("subagent", "openai", "test", usage);
+      manager.appendContextEdit(ids.secondQuestion, { content: "summary" });
+      manager.appendContextEdit(ids.secondAnswer, null);
+      user("third question");
+      return { manager, ids };
+    }
+
+    async function apply(
+      manager: SessionManager,
+      operations: Parameters<typeof planSurgery>[0]["operations"],
+    ): Promise<string[]> {
+      const plan = planSurgery({
+        entries: structuredClone(managerEntries(manager)),
+        leafId: manager.getLeafId()!,
+        operations,
+      });
+      await applySurgery(manager as never, plan);
+      return manager
+        .buildSessionContext()
+        .messages.map((message) =>
+          "content" in message
+            ? typeof message.content === "string"
+              ? message.content
+              : JSON.stringify(message.content)
+            : "",
+        );
+    }
+
+    it("keeps them in the new branch", async () => {
+      const { manager, ids } = createEditedSession();
+
+      const context = await apply(manager, [
+        { kind: "edit-text", entryId: ids.firstQuestion, text: "changed" },
+      ]);
+
+      expect(context).toEqual(["changed", "summary", "third question"]);
+    });
+
+    it("drops the edit of an entry that the user changes", async () => {
+      const { manager, ids } = createEditedSession();
+
+      const context = await apply(manager, [
+        { kind: "edit-text", entryId: ids.secondQuestion, text: "changed" },
+      ]);
+
+      expect(context).toEqual(["first question", "changed", "third question"]);
+    });
+
+    it.each([
+      {
+        name: "reasoning",
+        operation: { kind: "edit-reasoning", blockIndex: 0, thinking: "new" },
+        kept: ["new", "second answer"],
+      },
+      {
+        name: "a signed block",
+        operation: {
+          kind: "edit-unsigned",
+          blockIndex: 0,
+          blockType: "thinking",
+          text: "new",
+        },
+        signature: "signed",
+        kept: ["new", "second answer"],
+      },
+      {
+        name: "a removed block",
+        operation: {
+          kind: "remove-block",
+          blockIndex: 0,
+          blockType: "thinking",
+          signatureDetached: false,
+          unsafe: false,
+        },
+        kept: ["second answer"],
+      },
+    ])(
+      "drops the edit of an answer in which the user changes $name",
+      async ({ operation, signature, kept }) => {
+        const { manager, ids } = createEditedSession(signature);
+
+        const context = await apply(manager, [
+          { ...operation, entryId: ids.secondAnswer } as never,
+        ]);
+
+        // The hidden answer is back, with the user's change.
+        expect(context).toHaveLength(4);
+        for (const text of kept) expect(context[2]).toContain(text);
+        expect(context[2]).not.toContain("old reasoning");
+      },
+    );
+
+    it("drops the edit of an entry that the user removes", async () => {
+      const { manager, ids } = createEditedSession();
+
+      const context = await apply(manager, [
+        { kind: "remove-unit", unitId: ids.secondQuestion },
+      ]);
+
+      expect(context).toEqual(["first question", "third question"]);
+    });
+
+    it("does not copy recorded usage, which would count twice", async () => {
+      const { manager, ids } = createEditedSession();
+
+      await apply(manager, [
+        { kind: "edit-text", entryId: ids.firstQuestion, text: "changed" },
+      ]);
+
+      const recorded = managerEntries(manager).filter(
+        (entry) => entry.type === "usage",
+      );
+      expect(recorded).toHaveLength(1);
+    });
+  });
 });

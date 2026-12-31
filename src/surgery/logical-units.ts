@@ -39,6 +39,7 @@ function isInterleavedToolEntry(entry: SessionEntryLike): boolean {
     case "custom":
     case "label":
     case "session_info":
+    case "usage":
     case "model_change":
     case "thinking_level_change":
       return true;

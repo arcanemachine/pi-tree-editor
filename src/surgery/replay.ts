@@ -33,6 +33,7 @@ export type SessionManagerAdapter = {
   ): string;
   appendSessionInfo?(name: string): string;
   appendLabelChange?(targetId: string, label: string | undefined): string;
+  appendContextEdit?(targetId: string, replacement: unknown): string;
   branchWithSummary?(
     branchFromId: string | null,
     summary: string,
@@ -365,7 +366,10 @@ function remapEntry(
   if (result.type === "branch_summary" && typeof result.fromId === "string") {
     result.fromId = oldToNew[result.fromId] ?? result.fromId;
   }
-  if (result.type === "label" && typeof result.targetId === "string") {
+  if (
+    (result.type === "label" || result.type === "context_edit") &&
+    typeof result.targetId === "string"
+  ) {
     result.targetId = oldToNew[result.targetId] ?? result.targetId;
   }
   return result;
@@ -428,6 +432,12 @@ function appendEntry(
         String(entry.targetId),
         entry.label as string | undefined,
       );
+    case "context_edit":
+      if (!manager.appendContextEdit) throw missing(entry.type);
+      return manager.appendContextEdit(
+        String(entry.targetId),
+        entry.replacement,
+      );
     default:
       throw missing(entry.type);
   }
@@ -487,6 +497,9 @@ function validateCapabilities(
         break;
       case "label":
         requireCapability("appendLabelChange", manager.appendLabelChange);
+        break;
+      case "context_edit":
+        requireCapability("appendContextEdit", manager.appendContextEdit);
         break;
       default:
         missingCapabilities.add(`replay:${item.entry.type}`);

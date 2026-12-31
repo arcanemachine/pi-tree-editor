@@ -459,13 +459,30 @@ export function planSurgery(input: PlanInput): SurgeryPlan {
     );
   }
 
+  const changedEntryIds = new Set([
+    ...units
+      .filter((unit) => removedUnits.has(unit.id))
+      .flatMap((unit) => unit.entryIds),
+    ...[edited, reasoningEdited, unsignedEdited, removedBlocks].flatMap(
+      (edits) => [...edits.keys()].map((key) => key.split(":", 1)[0]),
+    ),
+  ]);
+  // The user's change to an entry is newer than what replaced its content.
+  const isOutdatedContextEdit = (entry: SessionEntryLike): boolean =>
+    entry.type === "context_edit" &&
+    changedEntryIds.has(String(entry.targetId));
+
   for (const entry of suffix) {
     const unit = entryToUnit.get(entry.id)!;
     if (entry.id === unit.entries[0].id) {
       const before = insertBefore.get(unit.id);
       if (before) replay.push(noteItem(before, "before", unit.id));
     }
-    if (!removedUnits.has(unit.id) && isReplayableEntry(entry)) {
+    if (
+      !removedUnits.has(unit.id) &&
+      isReplayableEntry(entry) &&
+      !isOutdatedContextEdit(entry)
+    ) {
       const editedEntry = applyEdits(
         entry,
         edited,
@@ -865,6 +882,8 @@ function validateForwardCompactionReferences(
 
 function isReplayableEntry(entry: SessionEntryLike): boolean {
   if (entry.type === "session_info") return false;
+  // Pi adds up the usage of all branches, so a copy would count twice.
+  if (entry.type === "usage") return false;
   if (
     entry.type === "custom" &&
     (entry.customType === "pi-tree-editor.surgery" ||
@@ -938,7 +957,10 @@ function buildCandidate(
     if (entry.type === "branch_summary" && typeof entry.fromId === "string") {
       entry.fromId = oldToCandidate.get(entry.fromId) ?? entry.fromId;
     }
-    if (entry.type === "label" && typeof entry.targetId === "string") {
+    if (
+      (entry.type === "label" || entry.type === "context_edit") &&
+      typeof entry.targetId === "string"
+    ) {
       entry.targetId = oldToCandidate.get(entry.targetId) ?? entry.targetId;
     }
     result.push(entry);
