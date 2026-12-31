@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add an option to hide messages in `/tree` that extensions send only to the agent: `/tree-editor agent-messages [show|hide]` for the session, or the `hideAgentMessages` setting. It is off by default.
+
 ## 0.1.11
 
 - Save changes in conversations where Pi or an extension edited the model's context or recorded extra token usage, instead of failing with a missing capability. Your own change to a message replaces an earlier context edit of it.

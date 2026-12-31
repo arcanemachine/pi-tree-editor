@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { setAgentMessagesHidden } from "../src/agent-messages.js";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { installNativeHooks } from "../src/native/internal-imports.js";
@@ -12,6 +13,72 @@ import {
 } from "../src/native/patch-state.js";
 
 describe("native tree editor interaction", () => {
+  it("can hide messages that extensions send only to the agent", async () => {
+    await installNativeHooks();
+    const base = await import.meta.resolve("@earendil-works/pi-coding-agent");
+    const { initTheme } = await import(
+      new URL("./modes/interactive/theme/theme.js", base).href
+    );
+    initTheme("dark", false);
+    const { TreeSelectorComponent } = await import(
+      new URL("./modes/interactive/components/tree-selector.js", base).href
+    );
+    const manager = SessionManager.inMemory("/tmp/pi-tree-editor-ui-test");
+    const labeled = manager.appendCustomMessageEntry("x", "labeled", false);
+    manager.appendLabelChange(labeled, "keep");
+    manager.appendCustomMessageEntry("x", "shown in the chat", true);
+    const userId = manager.appendMessage({
+      role: "user",
+      content: "my question",
+      timestamp: 1,
+    });
+    const leafId = manager.appendCustomMessageEntry("x", "for agents", false);
+    setActiveMode({ sessionManager: manager } as never);
+    setExtensionContext({ hasUI: true, ui: { notify: () => {} } } as never);
+    const picked: string[] = [];
+    const selector = new TreeSelectorComponent(
+      manager.getTree(),
+      leafId,
+      30,
+      (id: string) => picked.push(id),
+      () => undefined,
+    );
+    const screen = (): string => selector.render(100).join("\n");
+
+    // Off by default.
+    expect(screen()).toContain("for agents");
+    setAgentMessagesHidden(true);
+    onTestFinished(() => setAgentMessagesHidden(false));
+    expect(screen()).toContain("my question");
+    expect(screen()).toContain("shown in the chat");
+    expect(screen()).toContain("labeled");
+    expect(screen()).not.toContain("for agents");
+    selector.handleInput("\r");
+    expect(picked).toEqual([userId]);
+
+    // The filter for all entries still has it, also after a search.
+    const list = selector.getTreeList();
+    const setFilter = (mode: string): void => {
+      list.filterMode = mode;
+      list.applyFilter();
+    };
+    setFilter("all");
+    expect(screen()).toContain("for agents");
+    setFilter("no-tools");
+    expect(screen()).not.toContain("for agents");
+    setFilter("default");
+    expect(screen()).not.toContain("for agents");
+
+    // A search that only finds hidden messages does not move the selection.
+    list.selectedIndex = 0;
+    const first = list.getSelectedNode().entry.id;
+    for (const key of "agents") selector.handleInput(key);
+    expect(screen()).not.toContain("for agents");
+    expect(list.getSelectedNode()).toBeUndefined();
+    selector.handleInput("\x1b");
+    expect(list.getSelectedNode().entry.id).toBe(first);
+  });
+
   it("uses selector-local input for inserting a note", async () => {
     await installNativeHooks();
     const treeSelectorUrl = new URL(

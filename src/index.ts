@@ -2,6 +2,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import { registerAgentMessages } from "./agent-messages.js";
 import { installNativeHooks } from "./native/internal-imports.js";
 import {
   clearSessionState,
@@ -10,6 +11,7 @@ import {
 } from "./native/patch-state.js";
 
 export default function piTreeEditor(pi: ExtensionAPI): void {
+  registerAgentMessages(pi);
   pi.on("session_start", (_event, ctx) => {
     setExtensionContext(ctx);
     void installNativeHooks(ctx.ui.theme).then(() =>

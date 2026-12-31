@@ -110,6 +110,28 @@ Escape from a nested editor or confirmation returns to the previous menu. Escape
 
 Multiline text uses Pi's native editor. Use `Shift+Enter` or `Ctrl+J` for a newline. Unchanged text preserves its original whitespace and newline form.
 
+## Hide messages that are only for the agent
+
+Extensions can send the agent messages that the chat does not show. Pi lists them in `/tree` anyway, where picking one puts its text into your editor. As a workaround, this extension can hide them there. This is off by default.
+
+| Command                            | What it does                  |
+| ---------------------------------- | ----------------------------- |
+| `/tree-editor agent-messages`      | Tells whether they are hidden |
+| `/tree-editor agent-messages hide` | Hides them for this session   |
+| `/tree-editor agent-messages show` | Shows them for this session   |
+
+The choice survives `/reload` and overrides the setting. To always hide them, add this to Pi's `settings.json`, either `~/.pi/agent/settings.json` or `.pi/settings.json` in a trusted project:
+
+```json
+{
+  "pi-tree-editor": {
+    "hideAgentMessages": true
+  }
+}
+```
+
+While they are hidden, showing all entries with `Ctrl+A` still lists them, and messages with a label stay visible.
+
 ## What can be edited
 
 Supported text includes:

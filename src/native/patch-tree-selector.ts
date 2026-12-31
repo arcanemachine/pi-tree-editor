@@ -32,6 +32,7 @@ import {
   reportHookFailure,
   setHookStatus,
 } from "./patch-state.js";
+import { agentMessagesAreHidden } from "../agent-messages.js";
 
 const PATCHED = Symbol.for("arcanemachine.pi-tree-editor.selector-patched");
 const SELECTOR_RENDER_PATCHED = Symbol.for(
@@ -69,6 +70,9 @@ const TREE_LIST_DISPLAY_PATCHED = Symbol.for(
 );
 const TREE_LIST_VIRTUAL_ROWS_PATCHED = Symbol.for(
   "arcanemachine.pi-tree-editor.tree-list-virtual-rows-patched",
+);
+const TREE_LIST_HIDDEN_ROWS_PATCHED = Symbol.for(
+  "arcanemachine.pi-tree-editor.tree-list-hidden-rows-patched",
 );
 const VIRTUAL_ROW = Symbol.for("arcanemachine.pi-tree-editor.virtual-row");
 
@@ -142,7 +146,11 @@ export function patchTreeSelector(
     originals;
 
   const getList = function (this: SelectorLike): TreeListLike {
-    return originalGetTreeList.call(this) as TreeListLike;
+    const list = originalGetTreeList.call(this) as TreeListLike;
+    if (getHookStatus().enabled && agentMessagesAreHidden()) {
+      hideAgentMessages(list);
+    }
+    return list;
   };
   prototype.getTreeList = getList;
   patchSelectorRender(prototype, getDisplayTheme(theme));
@@ -459,6 +467,68 @@ function virtualRowDisplay(
   const preview = meta.operation.text.replace(/[\t\r\n]+/g, " ").trim();
   const bounded = preview.length > 200 ? `${preview.slice(0, 199)}…` : preview;
   return `${theme.fg(color, `[insert ${roleLabel}]`)} ${bounded || "(empty)"}`;
+}
+
+type FlatNodeLike = {
+  node: { entry: SessionEntryLike; label?: string };
+};
+
+type FilteredListLike = {
+  filterMode: string;
+  filteredNodes: FlatNodeLike[];
+  selectedIndex: number;
+  lastSelectedId: string | null;
+  recalculateVisualStructure: () => void;
+  findNearestVisibleIndex: (entryId: string) => number;
+};
+
+/**
+ * Messages that extensions send to the agent, but do not show in the chat, are
+ * not for the user. Like Pi's bookkeeping entries, they only appear in the
+ * filter for all entries, or with a label.
+ */
+function hideAgentMessages(tree: TreeListLike): void {
+  const applyFilter = tree.applyFilter;
+  if (
+    tree[TREE_LIST_HIDDEN_ROWS_PATCHED] ||
+    typeof applyFilter !== "function" ||
+    typeof tree.recalculateVisualStructure !== "function" ||
+    typeof tree.findNearestVisibleIndex !== "function" ||
+    !Array.isArray(tree.filteredNodes) ||
+    typeof tree.selectedIndex !== "number"
+  ) {
+    return;
+  }
+  const list = tree as unknown as FilteredListLike;
+  const selectedId = (): string | null =>
+    list.filteredNodes[list.selectedIndex]?.node.entry.id ??
+    list.lastSelectedId;
+  const removeRows = (selectedBefore: string | null): void => {
+    if (list.filterMode !== "default" && list.filterMode !== "no-tools") return;
+    const visible = list.filteredNodes.filter(
+      ({ node }) =>
+        node.entry.type !== "custom_message" ||
+        node.entry.display !== false ||
+        node.label !== undefined,
+    );
+    if (visible.length === list.filteredNodes.length) return;
+    list.filteredNodes = visible;
+    list.recalculateVisualStructure();
+    // Pi may have moved the selection to a row that is gone now. Like Pi, keep
+    // the selected entry in mind while a search has no results.
+    list.selectedIndex = selectedBefore
+      ? list.findNearestVisibleIndex(selectedBefore)
+      : 0;
+    list.lastSelectedId =
+      visible[list.selectedIndex]?.node.entry.id ?? selectedBefore;
+  };
+  tree.applyFilter = () => {
+    const selectedBefore = selectedId();
+    applyFilter.call(tree);
+    removeRows(selectedBefore);
+  };
+  tree[TREE_LIST_HIDDEN_ROWS_PATCHED] = true;
+  removeRows(selectedId());
 }
 
 type VirtualRowsState = {
