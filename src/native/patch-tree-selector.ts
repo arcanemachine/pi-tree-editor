@@ -1239,13 +1239,27 @@ type StagedOperation = ReturnType<typeof selectorState>["operations"][number];
 
 type LogicalUnitLike = ReturnType<typeof buildLogicalUnits>["units"][number];
 
+/**
+ * The tree looks up a unit for every row on every redraw. Saved entries never
+ * change, so the units of a path are kept with its last entry.
+ */
+const unitsByLeaf = new WeakMap<object, Map<string, LogicalUnitLike>>();
+
 function logicalUnitForEntry(entryId: string): LogicalUnitLike | undefined {
   const manager = getManager();
-  if (!manager) return undefined;
-  const path = activePath(manager.getEntries(), manager.getLeafId());
-  return buildLogicalUnits(path).units.find((unit) =>
-    unit.entryIds.includes(entryId),
-  );
+  const leaf = manager?.getLeafEntry();
+  if (!manager || !leaf) return undefined;
+  let units = unitsByLeaf.get(leaf);
+  if (!units) {
+    const path = activePath(manager.getEntries(), manager.getLeafId());
+    units = new Map(
+      buildLogicalUnits(path).units.flatMap((unit) =>
+        unit.entryIds.map((id) => [id, unit] as const),
+      ),
+    );
+    unitsByLeaf.set(leaf, units);
+  }
+  return units.get(entryId);
 }
 
 function isBlockEdit(operation: StagedOperation): operation is Extract<

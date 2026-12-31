@@ -1,5 +1,5 @@
 import { setAgentMessagesHidden } from "../src/agent-messages.js";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { installNativeHooks } from "../src/native/internal-imports.js";
@@ -1208,6 +1208,78 @@ describe("native tree editor interaction", () => {
       | { message?: { content?: unknown } }
       | undefined;
     expect(entry?.message?.content).toBe("selected");
+  });
+
+  it("does not go through the session again on every redraw", async () => {
+    await installNativeHooks();
+    const treeSelectorUrl = new URL(
+      "./modes/interactive/components/tree-selector.js",
+      await import.meta.resolve("@earendil-works/pi-coding-agent"),
+    ).href;
+    const { TreeSelectorComponent } = await import(treeSelectorUrl);
+    const manager = SessionManager.inMemory("/tmp/pi-tree-editor-redraws");
+    const append = (content: string) =>
+      manager.appendMessage({ role: "user", content, timestamp: 1 });
+    append("first");
+    append("second");
+    setActiveMode({ sessionManager: manager } as never);
+    setExtensionContext({
+      hasUI: true,
+      ui: { notify: () => undefined },
+    } as never);
+    const open = () =>
+      new TreeSelectorComponent(
+        manager.getTree(),
+        manager.getLeafId(),
+        30,
+        () => undefined,
+        () => undefined,
+      );
+
+    const selector = open();
+    selector.handleInput("\t");
+    selector.handleInput("d");
+    selector.render(100);
+    const getEntries = vi.spyOn(manager, "getEntries");
+    selector.handleInput("\u001b[A");
+    expect(selector.render(100).join("\n")).toContain("[remove]");
+    expect(getEntries).not.toHaveBeenCalled();
+
+    // Entries added later are known, too: the result belongs to its call.
+    const callId = manager.appendMessage({
+      role: "assistant",
+      content: [
+        { type: "toolCall", id: "call-1", name: "bash", arguments: {} },
+      ],
+      api: "openai",
+      provider: "openai",
+      model: "test",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "toolUse",
+      timestamp: 2,
+    });
+    manager.appendMessage({
+      role: "toolResult",
+      toolCallId: "call-1",
+      toolName: "bash",
+      content: [{ type: "text", text: "result" }],
+      isError: false,
+      timestamp: 3,
+    });
+    const reopened = open();
+    reopened.handleInput("\t");
+    reopened.handleInput("d");
+    expect(selectorState(reopened).operations).toEqual([
+      { kind: "remove-unit", unitId: callId },
+    ]);
+    expect(reopened.render(100).join("\n")).toContain("[remove]");
   });
 
   it("unstages only the selected unit when several units are staged", async () => {

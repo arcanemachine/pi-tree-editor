@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13 - 2026-12-31
+
+- Fix `/tree` being slow in long sessions: moving with the arrow keys took about 60 ms per key in a session with 2,800 entries, and now takes about 10 ms.
+
 ## 0.1.12
 
 - Add an option to hide messages in `/tree` that extensions send only to the agent: `/tree-editor agent-messages [show|hide]` for the session, or the `hideAgentMessages` setting. It is off by default.
