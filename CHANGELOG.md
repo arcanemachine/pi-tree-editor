@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12
 
 - Add an option to hide messages in `/tree` that extensions send only to the agent: `/tree-editor agent-messages [show|hide]` for the session, or the `hideAgentMessages` setting. It is off by default.
 
