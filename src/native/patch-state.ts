@@ -86,7 +86,7 @@ function notifyHookFailure(): void {
   notifiedFailureReason = status.reason;
   try {
     context.ui.notify(
-      `pi-tree-editor: native /tree editing unavailable — ${status.reason}. Native /tree remains available unchanged.`,
+      `pi-tree-editor: Native /tree editing unavailable — ${status.reason}. Native /tree remains available unchanged.`,
       "warning",
     );
   } catch {

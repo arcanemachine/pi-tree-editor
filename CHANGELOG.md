@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- Start the warning about unavailable `/tree` editing with a capital letter after its label.
+
 ## 0.1.13 - 2026-12-31
 
 - Fix `/tree` being slow in long sessions: moving with the arrow keys took about 60 ms per key in a session with 2,800 entries, and now takes about 10 ms.

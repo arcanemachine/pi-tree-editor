@@ -188,7 +188,7 @@ describe("native compatibility", () => {
     expect(modules.selectorCalls).toEqual(["native"]);
     expect(modules.interactiveCalls).toHaveLength(1);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("native /tree editing unavailable");
+    expect(warnings[0]).toContain("Native /tree editing unavailable");
     expect(warnings[0]).not.toContain("/tree-editor status");
   });
 
@@ -305,7 +305,7 @@ describe("native compatibility", () => {
     expect(modules.interactiveCalls).toHaveLength(2);
     expect(modules.selectorCalls).toEqual(["native"]);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain("native /tree editing unavailable");
+    expect(warnings[0]).toContain("Native /tree editing unavailable");
   });
 
   it("rebuilds native hooks on a second install so reload keeps working", async () => {
