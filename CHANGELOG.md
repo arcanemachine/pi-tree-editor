@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11
+
+- Save changes in conversations where Pi or an extension edited the model's context or recorded extra token usage, instead of failing with a missing capability. Your own change to a message replaces an earlier context edit of it.
+
 ## 0.1.10
 
 - Reinstall the native tree hooks after `/reload`, so saving, editing, and notifications keep working instead of silently using the reloaded-away extension context.
