@@ -60,6 +60,7 @@
     "vitest": "^4.1.6"
   },
   "files": [
+    "docs",
     "src",
     "README.md",
     "CHANGELOG.md",
