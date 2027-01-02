@@ -103,6 +103,7 @@ describe("native tree editor interaction", () => {
     const notifications: string[] = [];
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: {
         notify: (message: string) => notifications.push(message),
         select: async () => undefined,
@@ -199,6 +200,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -286,6 +288,7 @@ describe("native tree editor interaction", () => {
     const notifications: string[] = [];
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: (message: string) => notifications.push(message) },
     } as never);
     let exited = false;
@@ -582,6 +585,91 @@ describe("native tree editor interaction", () => {
     ).toBe(true);
   });
 
+  it("saves changes staged while a tool was running, and keeps what arrived", async () => {
+    await installNativeHooks();
+    const treeSelectorUrl = new URL(
+      "./modes/interactive/components/tree-selector.js",
+      await import.meta.resolve("@earendil-works/pi-coding-agent"),
+    ).href;
+    const { TreeSelectorComponent } = await import(treeSelectorUrl);
+    const manager = SessionManager.inMemory("/tmp/pi-tree-editor-busy-test");
+    const userId = manager.appendMessage({
+      role: "user",
+      content: "question",
+      timestamp: 1,
+    });
+    manager.appendMessage({
+      role: "assistant",
+      content: [{ type: "toolCall", id: "call", name: "bash", arguments: {} }],
+      timestamp: 2,
+    } as never);
+    setActiveMode({ sessionManager: manager } as never);
+    let idle = false;
+    const notices: string[] = [];
+    setExtensionContext({
+      hasUI: true,
+      isIdle: () => idle,
+      ui: { notify: (message: string) => notices.push(message) },
+    } as never);
+    const selector = new TreeSelectorComponent(
+      manager.getTree(),
+      userId,
+      30,
+      () => undefined,
+      () => undefined,
+    );
+    selector.handleInput("\t");
+    selector.handleInput("e");
+    selector.handleInput("\x05");
+    selector.handleInput(" edited");
+    selector.handleInput("\r");
+    selector.handleInput("\u0013");
+    expect(selectorState(selector).flow).toBeUndefined();
+    expect(notices.at(-1)).toBe(
+      "Wait for the current response to finish, then save again",
+    );
+    expect(selectorState(selector).operations).toHaveLength(1);
+
+    manager.appendMessage({
+      role: "toolResult",
+      toolCallId: "call",
+      toolName: "bash",
+      content: [{ type: "text", text: "result" }],
+      isError: false,
+      timestamp: 3,
+    } as never);
+    manager.appendMessage({
+      role: "user",
+      content: "arrived meanwhile",
+      timestamp: 4,
+    });
+    idle = true;
+    selector.handleInput("\u0013");
+    expect(selectorState(selector).flow).toBe("save-review");
+    selector.handleInput("\r");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(selectorState(selector).operations).toHaveLength(0);
+    const messages = activePath(
+      manager.getEntries() as never,
+      manager.getLeafId(),
+    ).flatMap((entry) => {
+      const message = entry.message as
+        | { role: string; content: unknown }
+        | undefined;
+      if (!message) return [];
+      return [
+        typeof message.content === "string" ? message.content : message.role,
+      ];
+    });
+    expect(messages).toEqual([
+      "question edited",
+      "assistant",
+      "toolResult",
+      "arrived meanwhile",
+    ]);
+  });
+
   it("keeps staged operations when save planning fails", async () => {
     await installNativeHooks();
     const treeSelectorUrl = new URL(
@@ -600,6 +688,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -648,6 +737,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: {
         notify: () => undefined,
         select: async () => undefined,
@@ -756,6 +846,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -832,6 +923,7 @@ describe("native tree editor interaction", () => {
       } as never);
       setExtensionContext({
         hasUI: true,
+        isIdle: () => true,
         ui: { notify: () => undefined },
       } as never);
       const selector = new TreeSelectorComponent(
@@ -951,6 +1043,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1050,6 +1143,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1122,6 +1216,7 @@ describe("native tree editor interaction", () => {
     const notifications: string[] = [];
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: (message: string) => notifications.push(message) },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1225,6 +1320,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const open = () =>
@@ -1305,6 +1401,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1370,6 +1467,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1423,6 +1521,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1483,6 +1582,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: (message: string) => notifications.push(message) },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1551,6 +1651,7 @@ describe("native tree editor interaction", () => {
     const notifications: string[] = [];
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: (message: string) => notifications.push(message) },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1709,6 +1810,7 @@ describe("native tree editor interaction", () => {
     } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1876,6 +1978,7 @@ describe("native tree editor interaction", () => {
     const notifications: string[] = [];
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: (message: string) => notifications.push(message) },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1930,6 +2033,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(
@@ -1988,6 +2092,7 @@ describe("native tree editor interaction", () => {
     setActiveMode({ sessionManager: manager } as never);
     setExtensionContext({
       hasUI: true,
+      isIdle: () => true,
       ui: { notify: () => undefined },
     } as never);
     const selector = new TreeSelectorComponent(

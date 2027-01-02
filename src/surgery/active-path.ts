@@ -46,6 +46,17 @@ export function activePath(
   return reversed.reverse();
 }
 
+/** Whether the active path is still the earlier one, possibly with new entries at its end. */
+export function continuesPath(
+  earlier: { entries: SessionEntryLike[]; leafId: string | null },
+  current: { entries: SessionEntryLike[]; leafId: string | null },
+): boolean {
+  if (!earlier.leafId) return false;
+  return activePath(current.entries, current.leafId).some(
+    (entry) => entry.id === earlier.leafId,
+  );
+}
+
 export function pathEntryMap(path: SessionEntryLike[]): Map<string, number> {
   return new Map(path.map((entry, index) => [entry.id, index]));
 }

@@ -52,7 +52,7 @@ In `/tree`, press `Tab` to enter edit mode, and `Tab` again to leave it when not
 
 Nothing changes until you save with `Ctrl+S`. If you have unsaved changes, `Escape` asks whether to save them, discard them or go on editing.
 
-Wait until Pi has finished answering before you start. If a new message arrives while you edit, you can't save, and have to make the changes again.
+You can edit while Pi is still answering, and save once it has finished. Messages that arrive in the meantime stay, after your changes.
 
 To get back to the original later, open `/tree`. Both versions are there, and split at the first message you changed. Select the last answer of the old one, press `Enter`, and choose **No summary**.
 

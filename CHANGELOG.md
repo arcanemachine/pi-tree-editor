@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15 - 2027-01-01
+
+- Save changes that you made while Pi was answering, once it has finished. Messages that arrived in the meantime are kept. Before, such changes could not be saved and were lost.
+
 ## 0.1.14
 
 - Start the warning about unavailable `/tree` editing with a capital letter after its label.

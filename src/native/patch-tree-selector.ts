@@ -1,6 +1,7 @@
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { planSurgery } from "../surgery/planner.js";
 import { applySurgery } from "../surgery/replay.js";
-import { activePath } from "../surgery/active-path.js";
+import { activePath, continuesPath } from "../surgery/active-path.js";
 import {
   assistantContentBlocks,
   buildLogicalUnits,
@@ -1206,11 +1207,10 @@ function getManager(): Record<string, any> | undefined {
   return ctx?.sessionManager as Record<string, any> | undefined;
 }
 
-function snapshotIfNeeded(state: ReturnType<typeof selectorState>): void {
-  if (state.snapshot) return;
-  const manager = getManager();
-  if (!manager) return;
-  state.snapshot = {
+function takeSnapshot(
+  manager: Record<string, any>,
+): NonNullable<ReturnType<typeof selectorState>["snapshot"]> {
+  return {
     sessionId:
       typeof manager.getSessionId === "function"
         ? String(manager.getSessionId())
@@ -1218,6 +1218,44 @@ function snapshotIfNeeded(state: ReturnType<typeof selectorState>): void {
     leafId: manager.getLeafId(),
     entries: structuredClone(manager.getEntries()),
   };
+}
+
+function snapshotIfNeeded(state: ReturnType<typeof selectorState>): void {
+  if (state.snapshot) return;
+  const manager = getManager();
+  if (manager) state.snapshot = takeSnapshot(manager);
+}
+
+/** Needed before each plan, since the session can go on while the editor is open. */
+function prepareSave(
+  ctx: ExtensionContext,
+  state: ReturnType<typeof selectorState>,
+  manager: Record<string, any>,
+): boolean {
+  if (!ctx.isIdle()) {
+    ctx.ui.notify(
+      "Wait for the current response to finish, then save again",
+      "warning",
+    );
+    return false;
+  }
+  includeNewEntries(state, manager);
+  return true;
+}
+
+/** Messages that arrived since the first staged change are kept when saving. */
+function includeNewEntries(
+  state: ReturnType<typeof selectorState>,
+  manager: Record<string, any>,
+): void {
+  if (!state.snapshot || manager.getLeafId() === state.snapshot.leafId) return;
+  const current = takeSnapshot(manager);
+  if (
+    current.sessionId === state.snapshot.sessionId &&
+    continuesPath(state.snapshot, current)
+  ) {
+    state.snapshot = current;
+  }
 }
 
 function isActivePathEntry(entryId: string): boolean {
@@ -2371,7 +2409,9 @@ function showSaveReview(
   list: TreeListLike | undefined,
 ): void {
   const ctx = getExtensionContext();
-  if (!ctx || !state.snapshot) return;
+  const manager = getManager();
+  if (!ctx || !manager || !state.snapshot) return;
+  if (!prepareSave(ctx, state, manager)) return;
   try {
     planSurgery({
       entries: state.snapshot.entries,
@@ -2529,13 +2569,7 @@ async function previewAndApply(
   if (!ctx || !manager || !state.snapshot) return;
   state.busy = true;
   try {
-    if (!ctx.isIdle()) {
-      ctx.ui.notify(
-        "Wait for the current response to finish before editing",
-        "warning",
-      );
-      return;
-    }
+    if (!prepareSave(ctx, state, manager)) return;
     const plan = planSurgery({
       entries: state.snapshot.entries,
       leafId: state.snapshot.leafId,
